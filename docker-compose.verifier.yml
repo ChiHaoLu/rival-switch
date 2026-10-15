@@ -1,0 +1,4 @@
+services:
+  verifier:
+    volumes:
+      - ${RIVALSWITCH_VERIFIER_CONFIG:?Run npm run verifier:config first}:/app/config.yaml:ro
