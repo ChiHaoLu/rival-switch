@@ -311,7 +311,7 @@ function tlsnPanel() {
     }
     return `<section class="tlsn-panel" aria-labelledby="tlsn-heading">
       <div class="tlsn-copy">
-        <div class="eyebrow">Membership verification</div>
+        <div class="proof-heading"><div class="eyebrow">02 / Membership verification</div><span class="tag">TLSNotary</span></div>
         <h3 id="tlsn-heading">驗證 Uber One 會員資格</h3>
         <p>${state.tlsnPending ? '請在新開啟的 Uber Eats 視窗進入 Uber One 會員頁，待會員資料就緒後，按下「產生會員證明」。' : '驗證你的 Uber One 會員資格，領取 imFoodie 專屬轉換優惠。透過 TLSNotary 只分享必要的會員狀態，無須提供帳單或登入資訊。試用會員亦適用。'}</p>
         <p class="tlsn-result">${!state.wallet ? '請先連接 Sepolia 錢包，再開始驗證。' : state.voucherReset ? '優惠券已由管理員重設。請重新驗證 Uber One，領取這次展示的新優惠券。' : '驗證完成後，優惠資格將核發至你的錢包，可於結帳時使用一次。'}</p>
@@ -339,7 +339,7 @@ function tlsnPanel() {
         : '先檢查 Uber 對 TLSNotary 重送請求的回應狀態。';
   return `<section class="tlsn-panel" aria-labelledby="tlsn-heading">
     <div class="tlsn-copy">
-      <div class="eyebrow">Membership verification</div>
+      <div class="proof-heading"><div class="eyebrow">02 / Membership verification</div><span class="tag">TLSNotary</span></div>
       <h3 id="tlsn-heading">驗證 Uber One 會員資格</h3>
       <p class="tlsn-guidance">${guidance}</p>
       ${status === 400 ? '<p class="tlsn-warning">目前沒有 Uber 會員資料；Cloudflare 的錯誤頁未提供更詳細的原因。此檢查只揭露方法、路徑與 HTTP 狀態。</p>' : ''}
@@ -366,26 +366,42 @@ function render() {
   const regularPrice = state.config?.regularPrice || '0.15';
   const balance = state.balance === null ? '—' : `${Number(state.balance).toLocaleString()} sepUSDC`;
   app.innerHTML = `
-    <div class="shell">
+    <div class="shell" id="overview">
       <header class="topbar">
-        <div class="brand"><span class="brand-mark">↗</span> RivalSwitch</div>
+        <a class="brand" href="#overview" aria-label="RivalSwitch 首頁"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36"><rect x="5" y="11" width="26" height="20" rx="5"/><path d="M12 19h12m-5-5 5 5-5 5M10 6h16"/></svg></span>RivalSwitch<span class="brand-dot">.</span></a>
+        <nav class="navigation" aria-label="主要導覽"><a href="#membership"><span aria-hidden="true">◎</span> 會員驗證</a><a href="#how-it-works"><span aria-hidden="true">◇</span> 使用流程</a></nav>
         <div class="top-actions"><span class="network"><span class="network-dot"></span> Ethereum Sepolia</span><button id="connect" class="wallet" ${!deployed || state.busy ? 'disabled' : ''}>${connected ? escaped(short(state.wallet)) : '連接錢包'}</button></div>
       </header>
       <main>
-        <section class="hero">
-          <div><div class="eyebrow">Verified switch offer protocol</div><h1>你的會員資格，<br /><span class="accent">值得更好的選擇。</span></h1><p>向 imFoodie 出示可驗證的轉換資格，不必交出完整帳單。優惠價格由鏈上結帳合約直接執行，一次使用、無法複製。</p><div class="hero-meta"><span class="chip">Uber One → imFoodie</span><span class="chip">鏈上優惠憑證</span><span class="chip">原子化結帳</span></div></div>
-          <div class="offer-card"><div class="offer-top"><div class="offer-logo">im<em>Foodie</em></div><div class="offer-badge">轉換專屬</div></div><div class="offer-title">三個月會員方案 · Sepolia 測試幣</div><div class="price-row"><span class="price">${escaped(offerPrice)}</span><span class="old-price">${escaped(regularPrice)} sepUSDC</span></div><div class="offer-foot">優惠資格在鏈上查驗，付款成功時自動標記已使用。<br />Sepolia USDC 沒有貨幣價值。</div></div>
+        <section class="hero" aria-labelledby="hero-title">
+          <span class="hero-symbol symbol-one" aria-hidden="true">◇</span><span class="hero-symbol symbol-two" aria-hidden="true">↗</span><span class="hero-symbol symbol-three" aria-hidden="true">✧</span>
+          <div class="hero-pill">VERIFIED MEMBERSHIP. A BETTER SWITCH.</div>
+          <h1 id="hero-title" lang="en">Your membership.<br />A <span class="accent">better switch.</span></h1>
+          <p class="hero-subtitle">你的會員資格，值得更好的選擇。</p>
+          <p class="intro">用 Uber One 會員資格，開啟 imFoodie 專屬轉換優惠。<br class="desktop-break" />只分享必要的會員狀態，讓優惠跟著你走。</p>
         </section>
-        <div class="notice">${!deployed ? 'Sepolia 合約尚未部署。' : state.config.demo ? '目前使用 Sepolia 示範資格，不代表 Uber One 會員。sepUSDC 沒有貨幣價值。' : '優惠資格需由 TLSNotary 本機 verifier 確認 Uber One 會員標記後核發；試用會員也符合本次活動。sepUSDC 沒有貨幣價值。'}</div>
-        ${tlsnPanel()}
-        <div class="section-top"><div><div class="eyebrow">The flow</div><h2>三步完成轉換</h2></div><div class="section-note">所有交易都在 Ethereum Sepolia 測試網（Chain ID 11155111）進行</div></div>
+        <div class="switch-workspace" id="membership">
+          <section class="offer-card" aria-labelledby="offer-heading">
+            <div class="offer-top"><div class="eyebrow">01 / Your next membership</div><span class="offer-badge">轉換專屬</span></div>
+            <div class="offer-identity"><div><div class="offer-logo" id="offer-heading">im<em>Foodie</em><span class="brand-dot">.</span></div><p>讓下一份會員，多一個好選擇。</p></div><span class="offer-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M13 10v28m-6-28v9a6 6 0 0 0 12 0v-9M34 38V10c-7 3-8 15 0 15"/></svg></span></div>
+            <div class="offer-title">三個月會員方案</div>
+            <div class="price-row"><span class="price">${escaped(offerPrice)}</span><span class="price-unit">sepUSDC</span><span class="old-price">${escaped(regularPrice)} sepUSDC</span></div>
+            <div class="offer-route"><span class="source-mark" aria-hidden="true">U</span><span>Uber One</span><span class="route-arrow" aria-hidden="true">→</span><span>imFoodie</span></div>
+            <ul class="offer-benefits"><li>Uber One 會員適用，包含試用會員</li><li>優惠資格綁定錢包，一次兌換</li><li>付款與兌領於同一筆交易完成</li></ul>
+            <div class="offer-foot"><span aria-hidden="true">◇</span><span>以 Sepolia USDC 體驗完整轉換流程。<br />這是示範方案，測試幣沒有貨幣價值。</span></div>
+          </section>
+          <div class="proof-slot">${tlsnPanel()}</div>
+        </div>
+        <div class="feature-line" aria-label="RivalSwitch 核心特色"><span><i aria-hidden="true">◎</i> 只揭露必要會員資訊</span><span><i aria-hidden="true">◇</i> 不需提供完整帳單</span><span><i aria-hidden="true">↗</i> 一次性鏈上優惠</span></div>
+        <div class="notice">${!deployed ? 'Sepolia 合約尚未部署，請依 README 完成設定。' : state.config.demo ? '目前使用公開的 Sepolia 示範資格，不代表 Uber One 會員。' : '本示範接受 Uber One 會員（含試用）。優惠券核發與付款均在 Ethereum Sepolia 測試網進行。'}</div>
+        <div class="section-top" id="how-it-works"><div><div class="eyebrow">One step closer</div><h2>三步完成轉換</h2></div><div class="section-note">驗證會員、領取優惠，再為下一個選擇結帳。</div></div>
         <section class="steps">
           <article class="step ${state.uid ? 'ready' : ''}"><div class="step-index"><span class="step-number">01</span><span>${state.uid ? '已核發' : '待核發'}</span></div><h3>領取優惠資格</h3><p>${state.config?.demo === false ? '本機 verifier 確認 Uber 回應標示 MEMBER／UBER_ONE 後，由核發服務把一次性資格寫入鏈上。' : '目前是公開的 Sepolia 示範憑證，不代表 Uber One 會員。'}</p>${state.uid ? `<div class="step-data">憑證 ${escaped(short(state.uid))}</div>` : ''}${state.config?.demo === false ? '' : button('issue', state.uid && state.eligible ? '重新核發測試資格' : '領取 Sepolia 測試資格', 'secondary', !connected)}</article>
           <article class="step ${state.eligible ? 'ready' : ''}"><div class="step-index"><span class="step-number">02</span><span>${state.eligible ? '可使用' : '待查驗'}</span></div><h3>鏈上查驗優惠</h3><p>結帳合約查驗活動、錢包、期限與是否已兌領。同一優惠資格只能使用一次。</p><div class="step-data">${state.eligible ? `資格有效 · 優惠價 ${escaped(offerPrice)} sepUSDC` : state.voucherStatus === 'used' ? '優惠券已兌換' : state.voucherStatus === 'expired' ? '優惠券已到期' : '資格尚未就緒'}</div>${button('refresh', '重新查驗鏈上狀態', 'ghost', !connected)}</article>
           <article id="checkout-step" class="step ${state.purchased ? 'ready' : ''}"><div class="step-index"><span class="step-number">03</span><span>${state.purchased ? '已完成' : '待付款'}</span></div><h3>以優惠價結帳</h3><p>付款與消耗優惠資格在同一筆交易中完成。交易失敗時，資格仍可使用。</p><div class="step-data">錢包餘額：${escaped(balance)}</div>${button('buy', state.purchased ? '已完成結帳' : `支付 ${offerPrice} sepUSDC`, 'primary', !connected || !state.eligible)}</article>
         </section>
         <section class="bottom-grid"><div class="panel"><h3>從私人資料到可用優惠</h3><p>RivalSwitch 將跨平台資格轉成商家能查驗的鏈上憑證。這個開發版本先完成合約核發、查驗、防重複兌領與付款的端到端流程。</p><div class="flow"><span>網站資料</span><b>→</b><span>鏈下驗證者</span><b>→</b><span>優惠憑證</span><b>→</b><span>imFoodie 結帳</span></div></div><div class="panel"><h3>付款資產</h3><div class="metric"><span>Sepolia USDC</span><strong>${escaped(balance)}</strong></div><div class="metric"><span>優惠憑證</span><strong>${state.uid ? escaped(short(state.uid)) : '尚無'}</strong></div><div class="metric"><span>合約狀態</span><strong>${deployed ? '已部署' : '尚未部署'}</strong></div><a class="faucet-link" href="https://faucet.circle.com/" target="_blank" rel="noopener noreferrer">前往 Circle 水龍頭領取 sepUSDC ↗</a></div></section>
-        <footer>RivalSwitch Sepolia 測試版 · ${state.config?.demo === false ? 'Uber One 會員標記驗證 · 試用會員亦符合資格' : '目前使用公開示範資格'}</footer>
+        <footer><a class="footer-brand" href="#overview">↗ RivalSwitch<span>VERIFIED MEMBERSHIP. A BETTER SWITCH.</span></a><p>Sepolia 測試版 · ${state.config?.demo === false ? '試用會員亦符合資格' : '目前使用公開示範資格'}<br />鏈上錢包與優惠兌領紀錄為公開資訊。</p><a class="back-top" href="#overview">回到頂端 ↑</a></footer>
       </main>
       ${state.toast ? `<div class="toast ${state.error ? 'error' : ''}" role="status">${escaped(state.toast)}</div>` : ''}
     </div>`;
