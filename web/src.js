@@ -1,3 +1,4 @@
+import { waitForIssuedClaim, recoverIssuedClaim } from './claim-sync.mjs';
 import { BrowserProvider, Contract, formatUnits } from 'ethers';
 import uberOnePluginCode from '../plugins/uber-one-discovery.tlsn';
 import { readVoucherState, retryVoucherRead, VoucherSyncPending } from './voucher-state.mjs';
@@ -29,6 +30,7 @@ const app = document.querySelector('#app');
 state.voucherStatus = 'none';
 state.voucherExpiresAt = null;
 state.voucherReset = false;
+state.claimStatus = null;
 const short = (value) => value ? `${value.slice(0, 6)}…${value.slice(-4)}` : '—';
 const escaped = (value) => String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
@@ -62,7 +64,11 @@ async function issuerApi(path, body) {
     throw new Error('本機核發服務未啟動；請先執行 npm run issuer。');
   }
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '本機核發服務失敗。');
+  if (!response.ok) {
+    const error = new Error(data.error || '本機核發服務失敗。');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -77,6 +83,29 @@ async function run(action) {
 
 async function refresh({ confirmationTxHash = null } = {}) {
   if (!state.wallet) return;
+  // Look up the current claim before checking the chain: the saved UID may
+  // still be absent or point to an older voucher after a demo reset.
+  if (state.config.demo === false) {
+    const claimId = localStorage.getItem(`rivalswitch:claim:${state.config.registry}:${state.wallet}`);
+    if (claimId) {
+      try {
+        const claim = await recoverIssuedClaim({ readClaim: () => issuerApi(`/claims/${claimId}`), currentUid: state.uid });
+        state.claimStatus = claim.status;
+        if (claim.changed) {
+          state.uid = claim.uid;
+          state.voucherReset = false;
+          localStorage.setItem(`rivalswitch:${state.config.registry}:${state.wallet}`, claim.uid);
+          confirmationTxHash = claim.txHash;
+        }
+      } catch (error) {
+        if (error.status === 404) {
+          state.claimStatus = 'expired';
+          localStorage.removeItem(`rivalswitch:claim:${state.config.registry}:${state.wallet}`);
+        }
+        // A cached voucher remains readable if the issuer is offline.
+      }
+    }
+  }
   if (state.uid) {
     state.voucherStatus = 'checking';
     state.eligible = false;
@@ -109,7 +138,10 @@ async function refresh({ confirmationTxHash = null } = {}) {
   state.eligible = snapshot.eligible;
   if (snapshot.status === 'reset') {
     localStorage.removeItem(`rivalswitch:${state.config.registry}:${state.wallet}`);
-    localStorage.removeItem(`rivalswitch:claim:${state.config.registry}:${state.wallet}`);
+    if (!['awaiting-proof', 'issuing'].includes(state.claimStatus)) {
+      localStorage.removeItem(`rivalswitch:claim:${state.config.registry}:${state.wallet}`);
+      state.claimStatus = null;
+    }
     state.uid = null;
     state.eligible = false;
     state.voucherStatus = 'none';
@@ -142,18 +174,7 @@ async function connect() {
   state.token = new Contract(state.config.token, tokenAbi, state.signer);
   state.checkout = new Contract(state.config.checkout, checkoutAbi, state.signer);
   state.uid = localStorage.getItem(`rivalswitch:${state.config.registry}:${state.wallet}`);
-  if (!state.uid && !state.config.demo) {
-    const claimId = localStorage.getItem(`rivalswitch:claim:${state.config.registry}:${state.wallet}`);
-    if (claimId) {
-      try {
-        const claim = await issuerApi(`/claims/${claimId}`);
-        if (claim.status === 'issued' && claim.uid) {
-          state.uid = claim.uid;
-          localStorage.setItem(`rivalswitch:${state.config.registry}:${state.wallet}`, claim.uid);
-        }
-      } catch { /* A previous local claim may have expired. */ }
-    }
-  }
+  state.claimStatus = null;
   await refresh();
   notify('錢包已連接 Sepolia 測試網。');
 }
@@ -221,7 +242,7 @@ async function proveUberOne(mode = 'Mpc', diagnosticOnly = false, errorBodyDiagn
       const brand = revealedStringField(result?.results, 'membershipBranding');
       const matched = httpStatus === 200 && member === 'MEMBER' && brand === 'UBER_ONE';
       state.tlsnDiagnostic = `${mode} · HTTP_${httpStatus ?? 'UNKNOWN'} · ${matched ? 'MEMBER_UBER_ONE' : 'MEMBERSHIP_UNCONFIRMED'}`;
-      notify(matched ? claimId
+      if (!claimId || state.claimStatus !== 'issued') notify(matched ? claimId
         ? '已揭露 MEMBER／UBER_ONE；本活動包含試用會員，正在等待本機 verifier 確認。'
         : `${mode} 測試已揭露 MEMBER／UBER_ONE；本活動包含試用會員。`
         : '已收到 TLSNotary 結果，但未確認 Uber One 會員欄位。', !matched);
@@ -239,23 +260,26 @@ async function proveAndIssue() {
   const signature = await state.signer.signMessage(message);
   await issuerApi(`/claims/${claimId}/authorize`, { signature });
   localStorage.setItem(`rivalswitch:claim:${state.config.registry}:${state.wallet}`, claimId);
-  const matched = await proveUberOne('Proxy', false, false, claimId);
-  if (!matched) throw new Error('Uber 回應未標示 MEMBER／UBER_ONE；未核發優惠。');
-  notify('會員欄位已揭露，正在等待本機 verifier 核發結果…');
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const claim = await issuerApi(`/claims/${claimId}`);
-    if (claim.status === 'issued' && claim.uid) {
-      state.uid = claim.uid;
-      state.voucherReset = false;
-      localStorage.setItem(`rivalswitch:${state.config.registry}:${state.wallet}`, claim.uid);
-      await refresh({ confirmationTxHash: claim.txHash });
-      notify('Uber One 會員優惠資格已核發到你的 Sepolia 錢包。');
-      return;
-    }
-    if (claim.status === 'error') throw new Error('證明已通過，但鏈上核發失敗；請查看本機 issuer 記錄。');
-    await new Promise((resolve) => window.setTimeout(resolve, 2000));
+  state.claimStatus = 'awaiting-proof';
+  try {
+    const claim = await waitForIssuedClaim({
+      readClaim: () => issuerApi(`/claims/${claimId}`),
+      startProof: () => proveUberOne('Proxy', false, false, claimId),
+      onStatus: status => {
+        if (state.claimStatus === status) return;
+        state.claimStatus = status;
+        render();
+      },
+    });
+    state.claimStatus = 'issued';
+    state.uid = claim.uid;
+    state.voucherReset = false;
+    localStorage.setItem(`rivalswitch:${state.config.registry}:${state.wallet}`, claim.uid);
+    await refresh({ confirmationTxHash: claim.txHash });
+    notify('Uber One 會員優惠資格已核發到你的 Sepolia 錢包。');
+  } finally {
+    state.tlsnPending = false;
   }
-  throw new Error('已送出證明，但核發尚未完成。請稍後重新連接錢包查看結果。');
 }
 
 function downloadTlsnResult() {
@@ -314,7 +338,7 @@ function tlsnPanel() {
         <div class="proof-heading"><div class="eyebrow">02 / Membership verification</div><span class="tag">TLSNotary</span></div>
         <h3 id="tlsn-heading">驗證 Uber One 會員資格</h3>
         <p>${state.tlsnPending ? '請在新開啟的 Uber Eats 視窗進入 Uber One 會員頁，待會員資料就緒後，按下「產生會員證明」。' : '驗證你的 Uber One 會員資格，領取 imFoodie 專屬轉換優惠。透過 TLSNotary 只分享必要的會員狀態，無須提供帳單或登入資訊。試用會員亦適用。'}</p>
-        <p class="tlsn-result">${!state.wallet ? '請先連接 Sepolia 錢包，再開始驗證。' : state.voucherReset ? '優惠券已由管理員重設。請重新驗證 Uber One，領取這次展示的新優惠券。' : '驗證完成後，優惠資格將核發至你的錢包，可於結帳時使用一次。'}</p>
+        <p class="tlsn-result">${!state.wallet ? '請先連接 Sepolia 錢包，再開始驗證。' : state.claimStatus === 'issuing' ? '會員證明已通過，優惠券正在寫入 Sepolia；完成後會自動顯示。' : state.claimStatus === 'awaiting-proof' ? '正在等待會員證明；網站會自動追蹤核發結果，請保留此頁。' : state.voucherReset ? '優惠券已由管理員重設。請重新驗證 Uber One，領取這次展示的新優惠券。' : '驗證完成後，優惠資格將核發至你的錢包，可於結帳時使用一次。'}</p>
         ${state.tlsnDiagnostic ? `<p class="tlsn-result">上次結果：${escaped(state.tlsnDiagnostic)}</p>` : ''}
       </div>
       <div class="tlsn-actions">
@@ -397,7 +421,7 @@ function render() {
         <div class="section-top" id="how-it-works"><div><div class="eyebrow">One step closer</div><h2>三步完成轉換</h2></div><div class="section-note">驗證會員、領取優惠，再為下一個選擇結帳。</div></div>
         <section class="steps">
           <article class="step ${state.uid ? 'ready' : ''}"><div class="step-index"><span class="step-number">01</span><span>${state.uid ? '已核發' : '待核發'}</span></div><h3>領取優惠資格</h3><p>${state.config?.demo === false ? '本機 verifier 確認 Uber 回應標示 MEMBER／UBER_ONE 後，由核發服務把一次性資格寫入鏈上。' : '目前是公開的 Sepolia 示範憑證，不代表 Uber One 會員。'}</p>${state.uid ? `<div class="step-data">憑證 ${escaped(short(state.uid))}</div>` : ''}${state.config?.demo === false ? '' : button('issue', state.uid && state.eligible ? '重新核發測試資格' : '領取 Sepolia 測試資格', 'secondary', !connected)}</article>
-          <article class="step ${state.eligible ? 'ready' : ''}"><div class="step-index"><span class="step-number">02</span><span>${state.eligible ? '可使用' : '待查驗'}</span></div><h3>鏈上查驗優惠</h3><p>結帳合約查驗活動、錢包、期限與是否已兌領。同一優惠資格只能使用一次。</p><div class="step-data">${state.eligible ? `資格有效 · 優惠價 ${escaped(offerPrice)} sepUSDC` : state.voucherStatus === 'used' ? '優惠券已兌換' : state.voucherStatus === 'expired' ? '優惠券已到期' : '資格尚未就緒'}</div>${button('refresh', '重新查驗鏈上狀態', 'ghost', !connected)}</article>
+          <article class="step ${state.eligible ? 'ready' : ''}"><div class="step-index"><span class="step-number">02</span><span>${state.eligible ? '可使用' : state.voucherStatus === 'used' ? '已兌換' : state.voucherStatus === 'expired' ? '已到期' : state.claimStatus === 'issuing' ? '核發中' : '待查驗'}</span></div><h3>鏈上查驗優惠</h3><p>結帳合約查驗活動、錢包、期限與是否已兌領。同一優惠資格只能使用一次。</p><div class="step-data">${state.eligible ? `資格有效 · 優惠價 ${escaped(offerPrice)} sepUSDC` : state.voucherStatus === 'used' ? '優惠券已兌換' : state.voucherStatus === 'expired' ? '優惠券已到期' : '資格尚未就緒'}</div>${button('refresh', '重新查驗鏈上狀態', 'ghost', !connected)}</article>
           <article id="checkout-step" class="step ${state.purchased ? 'ready' : ''}"><div class="step-index"><span class="step-number">03</span><span>${state.purchased ? '已完成' : '待付款'}</span></div><h3>以優惠價結帳</h3><p>付款與消耗優惠資格在同一筆交易中完成。交易失敗時，資格仍可使用。</p><div class="step-data">錢包餘額：${escaped(balance)}</div>${button('buy', state.purchased ? '已完成結帳' : `支付 ${offerPrice} sepUSDC`, 'primary', !connected || !state.eligible)}</article>
         </section>
         <section class="bottom-grid"><div class="panel"><h3>從私人資料到可用優惠</h3><p>RivalSwitch 將跨平台資格轉成商家能查驗的鏈上憑證。這個開發版本先完成合約核發、查驗、防重複兌領與付款的端到端流程。</p><div class="flow"><span>網站資料</span><b>→</b><span>鏈下驗證者</span><b>→</b><span>優惠憑證</span><b>→</b><span>imFoodie 結帳</span></div></div><div class="panel"><h3>付款資產</h3><div class="metric"><span>Sepolia USDC</span><strong>${escaped(balance)}</strong></div><div class="metric"><span>優惠憑證</span><strong>${state.uid ? escaped(short(state.uid)) : '尚無'}</strong></div><div class="metric"><span>合約狀態</span><strong>${deployed ? '已部署' : '尚未部署'}</strong></div><a class="faucet-link" href="https://faucet.circle.com/" target="_blank" rel="noopener noreferrer">前往 Circle 水龍頭領取 sepUSDC ↗</a></div></section>
@@ -426,3 +450,14 @@ render();
 fetch('./deployment.json', { cache: 'no-store' }).then((response) => response.ok ? response.json() : null).then((config) => { state.config = config?.chainId === 11155111 && config?.token?.toLowerCase() === SEPOLIA_USDC.toLowerCase() && config?.offerPrice === '0.1' ? config : null; render(); }).catch(() => render());
 window.ethereum?.on?.('accountsChanged', () => window.location.reload());
 window.ethereum?.on?.('chainChanged', () => window.location.reload());
+
+// Recover after returning from the extension, a background-tab pause, or a
+// temporary RPC failure. Never start another proof or transaction here.
+async function resumeVoucherSync() {
+  if (!state.wallet || state.busy) return;
+  const pending = ['awaiting-proof', 'issuing'].includes(state.claimStatus);
+  if (!pending && state.voucherStatus !== 'unconfirmed') return;
+  await run(refresh);
+}
+window.setInterval(resumeVoucherSync, 4000);
+window.addEventListener('focus', resumeVoucherSync);

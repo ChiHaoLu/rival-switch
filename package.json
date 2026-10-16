@@ -16,7 +16,7 @@
     "verify:sepolia": "node scripts/verify-sepolia.mjs",
     "smoke:local": "node scripts/smoke-local.mjs",
     "test:proof": "node --test server/proof.test.mjs",
-    "test:voucher-state": "node --test test/voucher-state.test.mjs",
+    "test:voucher-state": "node --test test/voucher-state.test.mjs test/claim-sync.test.mjs",
     "test": "forge test -vv"
   },
   "dependencies": {
