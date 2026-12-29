@@ -89,7 +89,6 @@ h1 { margin: 0 0 23px; font: italic 800 clamp(40px, 4.8vw, 66px)/1.1 var(--mono)
 .tlsn-panel h3 { margin: 34px 0 14px; font-size: 22px; font-weight: 650; letter-spacing: -.7px; line-height: 1.55; }
 .tlsn-panel p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.95; }
 .tlsn-panel .tlsn-result { margin-top: 22px; padding: 13px 15px; border: 1px solid #e1edf7; border-radius: 7px; background: #f7fbff; color: #687f96; font-size: 12px; overflow-wrap: anywhere; }
-.tlsn-warning { margin-top: 18px !important; color: #98653a !important; }
 .tlsn-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 44px; padding: 12px 16px; border: 1px solid #d6e3f0; border-radius: 7px; background: #f9fcff; color: #637d96; font-size: 13px; font-weight: 500; line-height: 1.6; text-align: center; }
 .button:hover:enabled { background: #edf6ff; border-color: #abcdf0; color: var(--accent); transform: translateY(-1px); }
@@ -99,9 +98,6 @@ h1 { margin: 0 0 23px; font: italic 800 clamp(40px, 4.8vw, 66px)/1.1 var(--mono)
 .button.secondary { background: #edf7ff; color: var(--accent); border-color: #c8e1f8; }
 .button.ghost { background: white; }
 .tlsn-actions > .primary { min-height: 52px; font-size: 14px; }
-.tlsn-advanced { border-top: 1px solid var(--line); margin-top: 7px; padding-top: 13px; }
-.tlsn-advanced summary { font-size: 12px; color: var(--muted); cursor: pointer; }
-.tlsn-advanced-actions { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
 .voucher-card { height: 100%; min-width: 0; padding: 34px 38px; border-radius: 0 16px 16px 0; background: white; }
 .voucher-card.is-available { background: linear-gradient(145deg, white, #f3fbf8); }
 .voucher-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
@@ -234,3 +230,5 @@ footer p { margin: 0; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+.campaign-picker { display: flex; align-items: center; gap: 10px; padding: 24px 38px 0; font-size: 13px; color: var(--muted); }
+.campaign-picker select { font: inherit; color: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }

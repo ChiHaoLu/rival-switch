@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { waitForIssuedClaim, recoverIssuedClaim } from '../web/claim-sync.mjs';
+import { waitForIssuedClaim } from '../web/claim-sync.mjs';
 
 function clock() {
   let time = 0;
   return { now: () => time, delay: async () => { time += 2000; } };
 }
-const issued = { status: 'issued', uid: 'new-voucher', txHash: 'issuance-tx' };
+const issued = { status: 'issued', uid: 'new-voucher' };
 
 test('confirmed issuance is displayed even when extension completion never returns', async () => {
   let reads = 0;
@@ -47,18 +47,14 @@ test('temporary issuer connection failures recover without repeating proof', asy
   assert.equal(proofs, 1);
 });
 
-test('chain issuance errors surface instead of showing a successful membership as a voucher', async () => {
+test('issuance errors surface instead of showing a successful membership as a voucher', async () => {
   await assert.rejects(waitForIssuedClaim({
     ...clock(), startProof: async () => true, readClaim: async () => ({ status: 'error' }),
-  }), /鏈上核發失敗/);
+  }), /核發失敗/);
 });
 
-test('refresh recovers a new voucher when no UID or an old UID is cached', async () => {
-  for (const currentUid of [null, 'reset-voucher']) {
-    const result = await recoverIssuedClaim({ currentUid, readClaim: async () => issued });
-    assert.equal(result.changed, true);
-    assert.equal(result.uid, 'new-voucher');
-    assert.equal(result.txHash, 'issuance-tx');
-  }
-  assert.equal((await recoverIssuedClaim({ currentUid: issued.uid, readClaim: async () => issued })).changed, false);
+test('a refused claim explains why', async () => {
+  await assert.rejects(waitForIssuedClaim({
+    ...clock(), startProof: async () => true, readClaim: async () => ({ status: 'error', reason: 'already-redeemed' }),
+  }), /已兌換過/);
 });

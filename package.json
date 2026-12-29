@@ -1,26 +1,27 @@
 {
   "name": "rival-switch",
+  "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "esbuild web/src.js --bundle --format=esm --target=es2022 --loader:.tlsn=text --outfile=web/app.js",
-    "watch": "esbuild web/src.js --bundle --format=esm --target=es2022 --loader:.tlsn=text --outfile=web/app.js --watch",
-    "serve": "python3 -m http.server 4173 --directory web",
-    "deploy:local": "node scripts/deploy-local.mjs",
-    "check:sepolia": "node scripts/check-sepolia.mjs",
-    "deploy:sepolia": "node scripts/deploy-sepolia.mjs",
-    "deploy:verified": "node scripts/deploy-verified-sepolia.mjs",
-    "demo:reset": "node scripts/reset-demo.mjs",
-    "issuer": "node server/issuer.mjs",
+    "watch": "npm run build -- --watch",
+    "serve": "python3 -m http.server 4173 --bind 127.0.0.1 --directory web",
+    "issuer": "node server/start.mjs",
     "verifier:config": "node scripts/configure-verifier.mjs",
-    "verify:sepolia": "node scripts/verify-sepolia.mjs",
-    "smoke:local": "node scripts/smoke-local.mjs",
-    "test:proof": "node --test server/proof.test.mjs",
-    "test:voucher-state": "node --test test/voucher-state.test.mjs test/claim-sync.test.mjs",
-    "test": "forge test -vv"
+    "deploy": "forge build && node scripts/deploy.mjs",
+    "deploy:local": "forge build && RIVALSWITCH_NETWORK=local node scripts/deploy.mjs",
+    "verify": "node scripts/verify.mjs",
+    "demo:reset": "node scripts/reset-demo.mjs",
+    "find:account-id": "node scripts/find-account-id.mjs",
+    "test": "npm run test:js && npm run test:contracts && npm run test:e2e",
+    "test:js": "node --test test/*.test.mjs",
+    "test:contracts": "forge test",
+    "test:e2e": "forge build && node test/e2e-local.mjs"
   },
   "dependencies": {
-    "ethers": "6.17.0"
+    "ethers": "6.18.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
